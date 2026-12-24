@@ -1,14 +1,15 @@
-import type { SyncDelta, SyncManifest, SyncMeta, VaultState } from '../domain/types';
+import type { SyncDelta, SyncManifest, SyncMeta, SyncVersion, VaultState } from '../domain/types';
+
+function compareVersions(a: SyncVersion, b: SyncVersion): number {
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt - b.updatedAt;
+  if (a.deviceId !== b.deviceId) return a.deviceId > b.deviceId ? 1 : -1;
+  if (a.deleted !== b.deleted) return a.deleted ? 1 : -1;
+  return 0;
+}
 
 export function mergeRecord<T extends SyncMeta>(local: T | undefined, incoming: T): T {
   if (!local) return incoming;
-  if (incoming.updatedAt > local.updatedAt) return incoming;
-  if (incoming.updatedAt < local.updatedAt) return local;
-  // Deterministic tie-breaker on identical timestamps
-  if (incoming.deviceId > local.deviceId) return incoming;
-  if (incoming.deviceId < local.deviceId) return local;
-  // If same device & timestamp, tombstone wins to prevent resurrection
-  return incoming.deleted ? incoming : local;
+  return compareVersions(incoming, local) > 0 ? incoming : local;
 }
 
 function mergeCollection<T extends SyncMeta>(
@@ -33,33 +34,37 @@ export function mergeVaultState(local: VaultState, incoming: Partial<VaultState>
   };
 }
 
+function toVersion(rec: SyncMeta): SyncVersion {
+  return { updatedAt: rec.updatedAt, deviceId: rec.deviceId, deleted: rec.deleted };
+}
+
 export function buildManifest(state: VaultState): SyncManifest {
-  const mapTimes = <T extends SyncMeta>(col: Record<string, T>): Record<string, number> => {
-    const res: Record<string, number> = {};
+  const mapVersions = <T extends SyncMeta>(col: Record<string, T>): Record<string, SyncVersion> => {
+    const res: Record<string, SyncVersion> = {};
     for (const [id, rec] of Object.entries(col)) {
-      res[id] = rec.updatedAt;
+      res[id] = toVersion(rec);
     }
     return res;
   };
 
   return {
-    envelopes: mapTimes(state.envelopes),
-    accounts: mapTimes(state.accounts),
-    transactions: mapTimes(state.transactions),
-    scheduledItems: mapTimes(state.scheduledItems),
-    settingsUpdatedAt: state.settings.updatedAt,
+    envelopes: mapVersions(state.envelopes),
+    accounts: mapVersions(state.accounts),
+    transactions: mapVersions(state.transactions),
+    scheduledItems: mapVersions(state.scheduledItems),
+    settings: toVersion(state.settings),
   };
 }
 
 export function computeDelta(state: VaultState, remoteManifest: SyncManifest): SyncDelta {
   const diffCol = <T extends SyncMeta>(
     col: Record<string, T>,
-    remote: Record<string, number>
+    remote: Record<string, SyncVersion> | undefined
   ): T[] => {
     const out: T[] = [];
     for (const [id, rec] of Object.entries(col)) {
-      const remoteTs = remote[id];
-      if (remoteTs === undefined || rec.updatedAt > remoteTs) {
+      const remoteVer = remote?.[id];
+      if (!remoteVer || compareVersions(rec, remoteVer) > 0) {
         out.push(rec);
       }
     }
@@ -73,7 +78,7 @@ export function computeDelta(state: VaultState, remoteManifest: SyncManifest): S
     scheduledItems: diffCol(state.scheduledItems, remoteManifest.scheduledItems),
   };
 
-  if (state.settings.updatedAt > remoteManifest.settingsUpdatedAt) {
+  if (!remoteManifest.settings || compareVersions(state.settings, remoteManifest.settings) > 0) {
     delta.settings = state.settings;
   }
 

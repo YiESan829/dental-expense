@@ -4,6 +4,7 @@ import { computeEnvelopeBalances } from '../domain/ledger';
 import { buildTransactionsCsv } from '../domain/csv';
 import { currentYearMonth, todayIso } from '../domain/date';
 import { formatCents } from '../domain/money';
+import { exportOrShareTextFile } from '../utils/fileExport';
 import { useBudgetStore } from '../store/useBudgetStore';
 
 const BAR_COLORS = [
@@ -35,12 +36,17 @@ export function ReportsView() {
 
   const currency = vault?.settings.currency ?? 'USD';
 
-  const envelopes = useMemo(() => {
+  const allEnvelopes = useMemo(() => {
     if (!vault) return [];
     return Object.values(vault.envelopes).filter(
-      (e) => !e.deleted && (scope === 'combined' || e.book === activeBook)
+      (e) => scope === 'combined' || e.book === activeBook
     );
   }, [vault, activeBook, scope]);
+
+  const envelopes = useMemo(
+    () => allEnvelopes.filter((e) => !e.deleted),
+    [allEnvelopes]
+  );
 
   const transactions = useMemo(() => {
     if (!vault) return [];
@@ -49,13 +55,18 @@ export function ReportsView() {
     );
   }, [vault, activeBook, scope]);
 
-  // Spending by envelope for selectedMonth
+  // Spending by envelope for selectedMonth (excluding reconciliation adjustments)
   const spendingBreakdown = useMemo(() => {
     const envNames: Record<string, string> = { unallocated: 'Unallocated' };
-    for (const e of envelopes) envNames[e.id] = scope === 'combined' ? `${e.name} (${e.book})` : e.name;
+    for (const e of allEnvelopes) {
+      const suffix = e.deleted ? ' (deleted)' : e.archived ? ' (archived)' : '';
+      envNames[e.id] =
+        scope === 'combined' ? `${e.name}${suffix} (${e.book})` : `${e.name}${suffix}`;
+    }
 
     const totals: Record<string, number> = {};
     for (const tx of transactions) {
+      if (tx.isReconciliationAdjustment) continue;
       if ((tx.kind !== 'expense' && tx.kind !== 'debt_payment') || !tx.date.startsWith(selectedMonth)) {
         continue;
       }
@@ -69,18 +80,19 @@ export function ReportsView() {
       .sort((a, b) => b.cents - a.cents);
     const totalSpent = items.reduce((sum, i) => sum + i.cents, 0);
     return { items, totalSpent };
-  }, [envelopes, transactions, selectedMonth, scope]);
+  }, [allEnvelopes, transactions, selectedMonth, scope]);
 
-  // Income vs. Spending last 6 months
+  // Income vs. Spending last 6 months (excluding reconciliation adjustments)
   const monthlySeries = useMemo(() => {
     const months = lastNMonths(6);
     const map: Record<string, { income: number; spending: number }> = {};
     for (const m of months) map[m] = { income: 0, spending: 0 };
 
     for (const tx of transactions) {
+      if (tx.isReconciliationAdjustment) continue;
       const ym = tx.date.slice(0, 7);
       if (!map[ym]) continue;
-      if (tx.kind === 'income' && !tx.isReconciliationAdjustment) {
+      if (tx.kind === 'income') {
         map[ym].income += tx.amountCents;
       } else if (tx.kind === 'expense' || tx.kind === 'debt_payment') {
         map[ym].spending += tx.amountCents;
@@ -98,7 +110,7 @@ export function ReportsView() {
     const hhBal = computeEnvelopeBalances(envelopes, transactions, 'household', selectedMonth);
     const dnBal = computeEnvelopeBalances(envelopes, transactions, 'dental', selectedMonth);
     return envelopes
-      .filter((e) => e.kind === 'goal' || e.kind === 'debt')
+      .filter((e) => !e.archived && (e.kind === 'goal' || e.kind === 'debt'))
       .map((e) => {
         const bal = (e.book === 'household' ? hhBal[e.id] : dnBal[e.id]) ?? {
           availableCents: 0,
@@ -115,7 +127,7 @@ export function ReportsView() {
       });
   }, [envelopes, transactions, selectedMonth]);
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
     if (!vault) return;
     const csv = buildTransactionsCsv(
       Object.values(vault.transactions),
@@ -123,13 +135,12 @@ export function ReportsView() {
       Object.values(vault.accounts),
       activeBook
     );
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeBook}-expenses-${todayIso()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    await exportOrShareTextFile({
+      filename: `${activeBook}-expenses-${todayIso()}.csv`,
+      content: csv,
+      mimeType: 'text/csv;charset=utf-8',
+      shareTitle: `${activeBook === 'dental' ? 'Dental' : 'Household'} Expenses CSV`,
+    });
   };
 
   return (

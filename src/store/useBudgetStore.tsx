@@ -15,7 +15,7 @@ import { importGoodbudgetCsv, type GoodbudgetImportResult } from '../domain/good
 import { validateTransaction, type TransactionDraft } from '../domain/ledger';
 import { materialiseDueScheduled } from '../domain/scheduled';
 import { createFreshVault } from '../domain/seed';
-import { applyDelta, mergeVaultState } from '../sync/crdt';
+import { applyDelta, buildManifest, computeDelta, mergeVaultState } from '../sync/crdt';
 import { generateRoomCredentials } from '../sync/crypto';
 import {
   exportEncryptedSnapshot,
@@ -210,7 +210,11 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     const handleOnlineOrVisible = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      void p2pRef.current?.connect(syncCredentials);
+      if (p2pRef.current?.isConnected()) {
+        void p2pRef.current.requestSync();
+      } else {
+        void p2pRef.current?.connect(syncCredentials);
+      }
     };
 
     const handleOffline = () => {
@@ -253,9 +257,21 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       const current = vaultRef.current;
       if (!current || !current.envelopes[id]) return;
+      const isReferenced =
+        Object.values(current.transactions).some(
+          (t) =>
+            !t.deleted &&
+            (t.fromEnvelopeId === id ||
+              t.toEnvelopeId === id ||
+              t.splits.some((s) => s.envelopeId === id))
+        ) ||
+        Object.values(current.scheduledItems).some(
+          (s) => !s.deleted && s.splits.some((sp) => sp.envelopeId === id)
+        );
+
       const rec: Envelope = {
         ...current.envelopes[id],
-        deleted: true,
+        ...(isReferenced ? { archived: true } : { deleted: true }),
         updatedAt: nextTimestamp(),
         deviceId: deviceIdRef.current,
       };
@@ -293,9 +309,17 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       const current = vaultRef.current;
       if (!current || !current.accounts[id]) return;
+      const isReferenced =
+        Object.values(current.transactions).some(
+          (t) => !t.deleted && (t.accountId === id || t.toAccountId === id)
+        ) ||
+        Object.values(current.scheduledItems).some(
+          (s) => !s.deleted && (s.accountId === id || s.toAccountId === id)
+        );
+
       const rec: Account = {
         ...current.accounts[id],
-        deleted: true,
+        ...(isReferenced ? { archived: true } : { deleted: true }),
         updatedAt: nextTimestamp(),
         deviceId: deviceIdRef.current,
       };
@@ -535,7 +559,8 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       }
       const incoming = await importEncryptedSnapshot(jsonText, secret);
       const merged = mergeVaultState(current, incoming);
-      await commitVault(merged);
+      const delta = computeDelta(merged, buildManifest(current));
+      await commitVault(merged, delta);
       setLastSyncedAt(Date.now());
     },
     [commitVault, syncCredentials]
@@ -550,14 +575,36 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
   const restoreJsonBackup = useCallback(
     async (jsonText: string): Promise<void> => {
       const restored = parsePlainBackup(jsonText);
-      // Fresh Vault Restore: unpair old room so older backup is never overwritten by a stale peer
+      const freshTs = nextTimestamp();
+      const devId = deviceIdRef.current;
+
+      const restampCol = <T extends { id: string; updatedAt: number; deviceId: string }>(
+        col: Record<string, T>
+      ): Record<string, T> => {
+        const out: Record<string, T> = {};
+        for (const [id, rec] of Object.entries(col)) {
+          out[id] = { ...rec, updatedAt: freshTs, deviceId: devId };
+        }
+        return out;
+      };
+
+      const freshVault: VaultState = {
+        envelopes: restampCol(restored.envelopes),
+        accounts: restampCol(restored.accounts),
+        transactions: restampCol(restored.transactions),
+        scheduledItems: restampCol(restored.scheduledItems),
+        settings: { ...restored.settings, updatedAt: freshTs, deviceId: devId },
+      };
+
+      // Fresh Vault Restore: unpair old room and clear lastSyncedAt so older backup cannot be overwritten
       await saveSyncCredentials(null);
       setSyncCredentials(null);
+      setLastSyncedAt(null);
       p2pRef.current?.disconnect();
       setSyncStatus('unpaired');
-      await commitVault(restored);
+      await commitVault(freshVault);
     },
-    [commitVault]
+    [commitVault, nextTimestamp]
   );
 
   const importGoodbudgetCsvFile = useCallback(

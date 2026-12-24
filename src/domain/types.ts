@@ -105,12 +105,18 @@ export interface EncryptedEnvelope {
   ciphertext: string; // base64
 }
 
+export interface SyncVersion {
+  updatedAt: number;
+  deviceId: string;
+  deleted: boolean;
+}
+
 export interface SyncManifest {
-  envelopes: Record<string, number>;
-  accounts: Record<string, number>;
-  transactions: Record<string, number>;
-  scheduledItems: Record<string, number>;
-  settingsUpdatedAt: number;
+  envelopes: Record<string, SyncVersion>;
+  accounts: Record<string, SyncVersion>;
+  transactions: Record<string, SyncVersion>;
+  scheduledItems: Record<string, SyncVersion>;
+  settings: SyncVersion;
 }
 
 export interface SyncDelta {

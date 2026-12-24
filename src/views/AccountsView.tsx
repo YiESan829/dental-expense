@@ -287,14 +287,38 @@ function ReconcileModal({
   account: Account;
   currency: string;
   clearedCents: number;
-  transactions: Array<{ id: string; date: string; payee: string; amountCents: number; cleared: boolean }>;
+  transactions: Array<{
+    id: string;
+    date: string;
+    payee: string;
+    kind: string;
+    amountCents: number;
+    accountId?: string;
+    toAccountId?: string;
+    cleared: boolean;
+    updatedAt: number;
+  }>;
   onToggleCleared: (id: string) => Promise<void>;
   onPostAdjustment: (diffCents: number) => Promise<void>;
   onClose: () => void;
 }) {
   const [statementStr, setStatementStr] = useState(centsToInput(clearedCents));
-  const statementCents = parseSignedCents(statementStr) ?? 0;
-  const diffCents = statementCents - clearedCents;
+  const parsedStatement = parseSignedCents(statementStr);
+  const diffCents = parsedStatement !== null ? parsedStatement - clearedCents : null;
+
+  const sortedTxs = [...transactions].sort((a, b) =>
+    b.date !== a.date ? b.date.localeCompare(a.date) : b.updatedAt - a.updatedAt
+  );
+
+  const signedImpact = (tx: (typeof sortedTxs)[number]): number => {
+    if (tx.kind === 'income') return tx.amountCents;
+    if (tx.kind === 'expense') return -tx.amountCents;
+    if (tx.kind === 'account_transfer' || tx.kind === 'debt_payment') {
+      if (tx.toAccountId === account.id) return tx.amountCents;
+      if (tx.accountId === account.id) return -tx.amountCents;
+    }
+    return 0;
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-2">
@@ -327,34 +351,51 @@ function ReconcileModal({
             </div>
             <div className="text-right">
               <div className="text-slate-500">Difference</div>
-              <div className={`font-bold text-sm ${diffCents === 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                {formatCents(diffCents, currency)}
+              <div
+                className={`font-bold text-sm ${
+                  diffCents === 0 ? 'text-emerald-600' : diffCents === null ? 'text-slate-400' : 'text-amber-600'
+                }`}
+              >
+                {diffCents === null ? '—' : formatCents(diffCents, currency)}
               </div>
             </div>
           </div>
 
           <div className="space-y-1.5">
-            {transactions.map((tx) => (
-              <button
-                key={tx.id}
-                type="button"
-                onClick={() => void onToggleCleared(tx.id)}
-                className="w-full flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs hover:bg-slate-50"
-              >
-                <span className="flex items-center gap-2">
-                  {tx.cleared ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-slate-400" />
-                  )}
-                  <span className="font-medium text-slate-800">{tx.payee}</span>
-                </span>
-                <span className="text-slate-600">{formatCents(tx.amountCents, currency)}</span>
-              </button>
-            ))}
+            {sortedTxs.map((tx) => {
+              const impact = signedImpact(tx);
+              return (
+                <button
+                  key={tx.id}
+                  type="button"
+                  onClick={() => void onToggleCleared(tx.id)}
+                  className="w-full flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs hover:bg-slate-50"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    {tx.cleared ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                    ) : (
+                      <Circle className="h-4 w-4 text-slate-400 shrink-0" />
+                    )}
+                    <span className="text-left min-w-0">
+                      <span className="block font-medium text-slate-800 truncate">{tx.payee}</span>
+                      <span className="block text-[10px] text-slate-400">{tx.date}</span>
+                    </span>
+                  </span>
+                  <span
+                    className={`font-semibold shrink-0 ${
+                      impact > 0 ? 'text-emerald-600' : 'text-slate-700'
+                    }`}
+                  >
+                    {impact > 0 ? '+' : ''}
+                    {formatCents(impact, currency)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {diffCents !== 0 && (
+          {diffCents !== null && diffCents !== 0 && (
             <button
               type="button"
               onClick={() => void onPostAdjustment(diffCents)}

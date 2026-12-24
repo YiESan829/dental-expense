@@ -65,28 +65,43 @@ export async function deriveRoomTopic(roomId: string, passphrase: string): Promi
   return `de-${bytesToHex(new Uint8Array(hash)).slice(0, 32)}`;
 }
 
-async function deriveAesKey(roomId: string, passphrase: string): Promise<CryptoKey> {
-  const enc = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(passphrase),
-    { name: 'PBKDF2' },
-    false,
-    ['deriveKey']
-  );
+const derivedKeyCache = new Map<string, Promise<CryptoKey>>();
 
-  return crypto.subtle.deriveKey(
-    {
-      name: 'PBKDF2',
-      salt: enc.encode(`dental-expense-salt-v1:${roomId}`),
-      iterations: 100_000,
-      hash: 'SHA-256',
-    },
-    keyMaterial,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  );
+function deriveAesKey(roomId: string, passphrase: string): Promise<CryptoKey> {
+  const cacheKey = `${roomId}\0${passphrase}`;
+  const cached = derivedKeyCache.get(cacheKey);
+  if (cached) return cached;
+
+  const promise = (async () => {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      enc.encode(passphrase),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveKey']
+    );
+
+    return crypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: enc.encode(`dental-expense-salt-v1:${roomId}`),
+        iterations: 100_000,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  })();
+
+  if (derivedKeyCache.size >= 8) {
+    const firstKey = derivedKeyCache.keys().next().value;
+    if (firstKey !== undefined) derivedKeyCache.delete(firstKey);
+  }
+  derivedKeyCache.set(cacheKey, promise);
+  return promise;
 }
 
 export async function encryptPayload(

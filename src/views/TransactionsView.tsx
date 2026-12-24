@@ -23,25 +23,35 @@ export function TransactionsView({ onEditTransaction }: TransactionsViewProps) {
 
   const envelopes = useMemo(() => {
     if (!vault) return [];
-    return Object.values(vault.envelopes).filter((e) => !e.deleted && e.book === activeBook);
+    return Object.values(vault.envelopes).filter((e) => !e.deleted && !e.archived && e.book === activeBook);
   }, [vault, activeBook]);
 
   const accounts = useMemo(() => {
     if (!vault) return [];
-    return Object.values(vault.accounts).filter((a) => !a.deleted && a.book === activeBook);
+    return Object.values(vault.accounts).filter((a) => !a.deleted && !a.archived && a.book === activeBook);
   }, [vault, activeBook]);
 
   const envelopeMap = useMemo(() => {
     const m: Record<string, string> = { unallocated: 'Unallocated' };
-    for (const e of envelopes) m[e.id] = e.name;
+    if (!vault) return m;
+    for (const e of Object.values(vault.envelopes)) {
+      if (e.book !== activeBook) continue;
+      const suffix = e.deleted ? ' (deleted)' : e.archived ? ' (archived)' : '';
+      m[e.id] = `${e.name}${suffix}`;
+    }
     return m;
-  }, [envelopes]);
+  }, [vault, activeBook]);
 
   const accountMap = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const a of accounts) m[a.id] = a.name;
+    if (!vault) return m;
+    for (const a of Object.values(vault.accounts)) {
+      if (a.book !== activeBook) continue;
+      const suffix = a.deleted ? ' (deleted)' : a.archived ? ' (archived)' : '';
+      m[a.id] = `${a.name}${suffix}`;
+    }
     return m;
-  }, [accounts]);
+  }, [vault, activeBook]);
 
   const transactions = useMemo(() => {
     if (!vault) return [];

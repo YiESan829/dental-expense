@@ -220,7 +220,7 @@ export function computeEnvelopeBalances(
         for (const split of tx.splits) {
           if (split.envelopeId !== 'unallocated' && result[split.envelopeId]) {
             result[split.envelopeId].availableCents -= split.amountCents;
-            if (inMonth) {
+            if (inMonth && !tx.isReconciliationAdjustment) {
               result[split.envelopeId].spentThisMonthCents += split.amountCents;
             }
           }

@@ -135,6 +135,8 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
       splits,
       notes: notes.trim(),
       cleared,
+      isReconciliationAdjustment: initial?.isReconciliationAdjustment,
+      scheduledSourceKey: initial?.scheduledSourceKey,
     });
 
     if (res.error) {
@@ -279,7 +281,22 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
                 {kind !== 'debt_payment' && (
                   <button
                     type="button"
-                    onClick={() => setIsSplit((v) => !v)}
+                    onClick={() => {
+                      setIsSplit((prev) => {
+                        if (!prev) {
+                          setSplitLines([
+                            { envelopeId: singleEnvelopeId, amountStr },
+                            {
+                              envelopeId:
+                                envelopes.find((env) => env.id !== singleEnvelopeId)?.id ??
+                                singleEnvelopeId,
+                              amountStr: '',
+                            },
+                          ]);
+                        }
+                        return !prev;
+                      });
+                    }}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800"
                   >
                     <Split className="h-3.5 w-3.5" />

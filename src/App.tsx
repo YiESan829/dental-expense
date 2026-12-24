@@ -44,6 +44,7 @@ function BudgetAppContent() {
       {fillOpen && <FillEnvelopesModal onClose={() => setFillOpen(false)} />}
       {txModal.open && (
         <TransactionModal
+          key={txModal.editing?.id ?? 'new'}
           initial={txModal.editing}
           onClose={() => setTxModal({ open: false, editing: null })}
         />

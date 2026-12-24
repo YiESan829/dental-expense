@@ -7,6 +7,7 @@ import type {
 } from '../domain/types';
 import { buildManifest, computeDelta, isDeltaEmpty } from './crdt';
 import { decryptPayload, deriveRoomTopic, encryptPayload } from './crypto';
+import { isValidSyncDelta } from './snapshot';
 
 export type SyncStatus = 'unpaired' | 'offline' | 'connecting' | 'connected' | 'syncing' | 'error';
 
@@ -34,13 +35,19 @@ export class P2PSyncClient {
   private sendManifestAction: ((env: EncryptedEnvelope, peerId?: string) => Promise<void[]>) | null = null;
   private sendDeltaAction: ((env: EncryptedEnvelope, peerId?: string) => Promise<void[]>) | null = null;
   private peers = new Set<string>();
+  private connectGen = 0;
 
   constructor(callbacks: P2PClientCallbacks) {
     this.callbacks = callbacks;
   }
 
+  isConnected(): boolean {
+    return this.room !== null && this.peers.size > 0;
+  }
+
   async connect(creds: SyncCredentials): Promise<void> {
     this.disconnect();
+    const myGen = ++this.connectGen;
     this.creds = creds;
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -52,8 +59,21 @@ export class P2PSyncClient {
 
     try {
       const topic = await deriveRoomTopic(creds.roomId, creds.passphrase);
+      if (myGen !== this.connectGen) return;
+
       const { joinRoom } = await import('trystero/torrent');
+      if (myGen !== this.connectGen) return;
+
       const room = joinRoom({ appId: 'dental-expense-pwa-v1' }, topic) as unknown as TrysteroRoom;
+      if (myGen !== this.connectGen) {
+        try {
+          void room.leave();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
       this.room = room;
 
       const [sendManifest, onManifest] = room.makeAction<EncryptedEnvelope>('manifest');
@@ -63,14 +83,16 @@ export class P2PSyncClient {
       this.sendDeltaAction = sendDelta;
 
       onManifest(async (envelope, peerId) => {
-        if (!this.creds) return;
+        if (myGen !== this.connectGen || !this.creds) return;
         const vault = this.callbacks.getVault();
         if (!vault) return;
         try {
           const remoteManifest = await decryptPayload<SyncManifest>(envelope, this.creds.passphrase);
+          if (myGen !== this.connectGen) return;
           const delta = computeDelta(vault, remoteManifest);
           if (!isDeltaEmpty(delta) && this.sendDeltaAction) {
             const encryptedDelta = await encryptPayload(delta, this.creds);
+            if (myGen !== this.connectGen) return;
             await this.sendDeltaAction(encryptedDelta, peerId);
           }
         } catch {
@@ -79,18 +101,25 @@ export class P2PSyncClient {
       });
 
       onDelta(async (envelope) => {
-        if (!this.creds) return;
+        if (myGen !== this.connectGen || !this.creds) return;
         try {
           this.callbacks.onStatusChange('syncing');
-          const delta = await decryptPayload<SyncDelta>(envelope, this.creds.passphrase);
+          const delta = await decryptPayload<unknown>(envelope, this.creds.passphrase);
+          if (myGen !== this.connectGen) return;
+          if (!isValidSyncDelta(delta)) {
+            this.callbacks.onStatusChange('error', 'Ignored malformed peer update');
+            return;
+          }
           this.callbacks.onDeltaReceived(delta);
           this.callbacks.onStatusChange(this.peers.size > 0 ? 'connected' : 'connecting');
         } catch {
+          if (myGen !== this.connectGen) return;
           this.callbacks.onStatusChange('error', 'Failed to decrypt peer update');
         }
       });
 
       room.onPeerJoin(async (peerId) => {
+        if (myGen !== this.connectGen) return;
         this.peers.add(peerId);
         this.callbacks.onPeersChange(this.peers.size);
         this.callbacks.onStatusChange('connected');
@@ -98,11 +127,13 @@ export class P2PSyncClient {
       });
 
       room.onPeerLeave((peerId) => {
+        if (myGen !== this.connectGen) return;
         this.peers.delete(peerId);
         this.callbacks.onPeersChange(this.peers.size);
         this.callbacks.onStatusChange(this.peers.size > 0 ? 'connected' : 'connecting');
       });
     } catch (err) {
+      if (myGen !== this.connectGen) return;
       const msg = err instanceof Error ? err.message : 'Unable to connect P2P sync';
       this.callbacks.onStatusChange('error', msg);
     }
@@ -137,6 +168,7 @@ export class P2PSyncClient {
   }
 
   disconnect(): void {
+    this.connectGen += 1;
     if (this.room) {
       try {
         void this.room.leave();
@@ -145,12 +177,11 @@ export class P2PSyncClient {
       }
       this.room = null;
     }
+    this.creds = null;
     this.sendManifestAction = null;
     this.sendDeltaAction = null;
     this.peers.clear();
     this.callbacks.onPeersChange(0);
-    if (!this.creds) {
-      this.callbacks.onStatusChange('unpaired');
-    }
+    this.callbacks.onStatusChange('unpaired');
   }
 }

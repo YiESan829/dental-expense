@@ -17,6 +17,7 @@ import type { RecurrenceFrequency } from '../domain/types';
 import { decodePairingCode, encodePairingCode } from '../sync/crypto';
 import { todayIso } from '../domain/date';
 import { formatCents, parseCents } from '../domain/money';
+import { exportOrShareTextFile } from '../utils/fileExport';
 import { useBudgetStore } from '../store/useBudgetStore';
 
 export function SyncMoreView() {
@@ -113,23 +114,17 @@ export function SyncMoreView() {
     try {
       const json = await exportSyncSnapshot();
       const filename = `budget-sync-${todayIso()}.sync.json`;
-      const file = new File([json], filename, { type: 'application/json' });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: 'Budget Sync Snapshot',
-          text: 'Encrypted household & dental budget sync file',
-          files: [file],
-        });
+      const outcome = await exportOrShareTextFile({
+        filename,
+        content: json,
+        mimeType: 'application/json',
+        shareTitle: 'Budget Sync Snapshot',
+        shareText: 'Encrypted household & dental budget sync file',
+        preferShare: true,
+      });
+      if (outcome === 'shared') {
         setNotice('Encrypted sync file shared.');
-      } else {
-        const blob = new Blob([json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(url);
+      } else if (outcome === 'downloaded') {
         setNotice('Encrypted sync file downloaded. Send it via AirDrop, Messages, or Drive.');
       }
     } catch (err) {
@@ -152,16 +147,25 @@ export function SyncMoreView() {
     }
   };
 
-  const handleExportBackup = () => {
-    const json = exportJsonBackup();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `dental-household-backup-${todayIso()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setNotice('Plain JSON backup downloaded.');
+  const handleExportBackup = async () => {
+    setError(null);
+    setNotice(null);
+    try {
+      const json = exportJsonBackup();
+      const outcome = await exportOrShareTextFile({
+        filename: `dental-household-backup-${todayIso()}.json`,
+        content: json,
+        mimeType: 'application/json',
+        shareTitle: 'Dental & Household Budget Backup',
+      });
+      if (outcome === 'shared') {
+        setNotice('Plain JSON backup shared.');
+      } else if (outcome === 'downloaded') {
+        setNotice('Plain JSON backup downloaded.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export backup.');
+    }
   };
 
   const handleRestoreBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -531,6 +535,10 @@ function ScheduledModal({
     const amountCents = parseCents(amountStr);
     if (!name.trim() || amountCents === null || amountCents <= 0) {
       setError('Enter a name and valid amount.');
+      return;
+    }
+    if (kind !== 'fill' && !accountId) {
+      setError('Create an account in this tab before scheduling an expense or income.');
       return;
     }
     await onSave({

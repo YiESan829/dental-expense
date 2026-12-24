@@ -46,7 +46,7 @@ export function FillEnvelopesModal({ onClose }: FillEnvelopesModalProps) {
       .map((env) => {
         const raw = amounts[env.id] ?? '';
         const parsed = parseCents(raw);
-        if (parsed === null || parsed <= 0) return null;
+        if (parsed === null || (mode === 'add' && parsed <= 0)) return null;
         if (mode === 'add') {
           return { envelopeId: env.id, amountCents: parsed };
         }

@@ -54,7 +54,7 @@ export function AppShell({ activeTab, onSelectTab, onQuickAdd, children }: AppSh
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col max-w-2xl mx-auto shadow-sm bg-white/40">
       {/* Sticky Top Header with Household | Dental Switcher */}
-      <header className="sticky top-0 z-30 bg-teal-700 text-white shadow-sm px-3 pt-3 pb-2.5">
+      <header className="sticky top-0 z-30 bg-teal-700 text-white shadow-sm px-3 safe-top pb-2.5">
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2">
             <span className="font-semibold tracking-tight text-base">Envelope Budget</span>
@@ -120,7 +120,7 @@ export function AppShell({ activeTab, onSelectTab, onQuickAdd, children }: AppSh
         type="button"
         onClick={onQuickAdd}
         aria-label="Add Transaction"
-        className="fixed bottom-20 right-4 sm:right-[max(1rem,calc(50%-20rem))] z-30 h-14 w-14 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white shadow-lg flex items-center justify-center transition"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-[max(1rem,calc(50%-20rem))] z-30 h-14 w-14 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white shadow-lg flex items-center justify-center transition"
       >
         <Plus className="h-7 w-7" />
       </button>
