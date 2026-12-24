@@ -36,6 +36,7 @@ export function SyncMoreView() {
     importSyncSnapshot,
     exportJsonBackup,
     restoreJsonBackup,
+    importGoodbudgetCsvFile,
     saveScheduledItem,
     deleteScheduledItem,
     postDueScheduledNow,
@@ -52,6 +53,7 @@ export function SyncMoreView() {
 
   const syncFileInputRef = useRef<HTMLInputElement>(null);
   const backupFileInputRef = useRef<HTMLInputElement>(null);
+  const goodbudgetFileInputRef = useRef<HTMLInputElement>(null);
 
   const currency = vault?.settings.currency ?? 'USD';
   const pairingCode = syncCredentials ? encodePairingCode(syncCredentials) : null;
@@ -174,6 +176,29 @@ export function SyncMoreView() {
       setNotice('Backup restored as a fresh vault (unpaired from old room). Re-pair Phone B if needed.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to restore backup.');
+    }
+  };
+
+  const handleImportGoodbudgetCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const text = await file.text();
+      const res = await importGoodbudgetCsvFile(text, activeBook);
+      const extras = [
+        res.createdEnvelopes.length > 0 ? `${res.createdEnvelopes.length} new envelope(s)` : null,
+        res.createdAccounts.length > 0 ? `${res.createdAccounts.length} new account(s)` : null,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      setNotice(
+        `Imported ${res.importedCount} Goodbudget transaction(s) into ${activeBook}${extras ? ` (${extras})` : ''}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to import Goodbudget CSV.');
     }
   };
 
@@ -373,6 +398,30 @@ export function SyncMoreView() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Import from Goodbudget CSV */}
+      <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5">
+        <h2 className="font-bold text-slate-900 text-sm">Import from Goodbudget (CSV)</h2>
+        <p className="text-xs text-slate-500">
+          In Goodbudget Web, click <strong>Transactions → Export CSV</strong> (<code>history.csv</code>), then upload it here to import into your active{' '}
+          <strong className="capitalize">{activeBook}</strong> tab. Missing envelopes and accounts are created automatically.
+        </p>
+        <button
+          type="button"
+          onClick={() => goodbudgetFileInputRef.current?.click()}
+          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs py-2.5 px-3"
+        >
+          <Upload className="h-3.5 w-3.5" />
+          <span>Import Goodbudget CSV into {activeBook === 'dental' ? 'Dental' : 'Household'}</span>
+        </button>
+        <input
+          ref={goodbudgetFileInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          onChange={(e) => void handleImportGoodbudgetCsv(e)}
+          className="hidden"
+        />
       </section>
 
       {/* Currency & JSON Backup/Restore */}

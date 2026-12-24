@@ -11,6 +11,7 @@ import type {
   VaultState,
 } from '../domain/types';
 import { todayIso } from '../domain/date';
+import { importGoodbudgetCsv, type GoodbudgetImportResult } from '../domain/goodbudgetImport';
 import { validateTransaction, type TransactionDraft } from '../domain/ledger';
 import { materialiseDueScheduled } from '../domain/scheduled';
 import { createFreshVault } from '../domain/seed';
@@ -85,6 +86,10 @@ export interface BudgetStoreValue {
   importSyncSnapshot: (jsonText: string, passphrase?: string) => Promise<void>;
   exportJsonBackup: () => string;
   restoreJsonBackup: (jsonText: string) => Promise<void>;
+  importGoodbudgetCsvFile: (
+    csvText: string,
+    book: Book
+  ) => Promise<Omit<GoodbudgetImportResult, 'nextVault' | 'delta'>>;
 }
 
 const BudgetContext = createContext<BudgetStoreValue | null>(null);
@@ -555,6 +560,30 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
     [commitVault]
   );
 
+  const importGoodbudgetCsvFile = useCallback(
+    async (csvText: string, book: Book) => {
+      const current = vaultRef.current;
+      if (!current) throw new Error('Vault not ready');
+      const result = importGoodbudgetCsv(
+        csvText,
+        current,
+        book,
+        deviceIdRef.current,
+        nextTimestamp()
+      );
+      if (result.importedCount > 0 || result.createdEnvelopes.length > 0 || result.createdAccounts.length > 0) {
+        await commitVault(result.nextVault, result.delta);
+      }
+      return {
+        importedCount: result.importedCount,
+        skippedCount: result.skippedCount,
+        createdEnvelopes: result.createdEnvelopes,
+        createdAccounts: result.createdAccounts,
+      };
+    },
+    [commitVault, nextTimestamp]
+  );
+
   return (
     <BudgetContext.Provider
       value={{
@@ -587,6 +616,7 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
         importSyncSnapshot,
         exportJsonBackup,
         restoreJsonBackup,
+        importGoodbudgetCsvFile,
       }}
     >
       {children}
