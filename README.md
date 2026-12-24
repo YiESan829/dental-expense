@@ -2,6 +2,15 @@
 
 An offline-first, mobile-first **Goodbudget-style** envelope budgeting app with **separate Household and Dental tabs** and **zero-hosting encrypted phone-to-phone sync**.
 
+## Download Android App (APK)
+
+- **[Download dental-household-budget.apk](./apk/dental-household-budget.apk?raw=true)** (4.0 MB)
+
+To install on Android:
+1. Tap the link above on your Android phone to download `dental-household-budget.apk`.
+2. Open the downloaded file and tap **Install** (allow *"Install unknown apps"* if prompted).
+3. Open **Dental & Household Budget**, switch between **Household** and **Dental** at the top, and pair a second phone under **More → Create Household Pairing**.
+
 ## Features
 - **Separate Household & Dental Tabs:** Switch between Household and Dental books at the top of the app so envelopes, accounts, transactions, scheduled items, and reports stay cleanly separated (with an optional Combined view in Reports).
 - **Goodbudget Envelope Budgeting:** Regular, Annual/Goal, and Debt Payoff envelopes with color-coded progress bars, Unallocated balance, and one-tap **Fill All to Budget**.
