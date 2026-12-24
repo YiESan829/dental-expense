@@ -1,9 +1,11 @@
 import type { Account, Envelope, VaultState } from './types';
 
-export function createFreshVault(deviceId: string, now = Date.now()): VaultState {
+export function createFreshVault(deviceId: string, _now = 0): VaultState {
+  // Stamp seeded starter records at epoch 0 so any real edit or tombstone on a paired phone
+  // (updatedAt > 0) always wins over a freshly-opened second device's untouched defaults.
   const meta = (id: string) => ({
     id,
-    updatedAt: now,
+    updatedAt: 0,
     deviceId,
     deleted: false,
   });

@@ -1,4 +1,5 @@
 import type { Account, Book, Envelope, Transaction } from './types';
+import { currentYearMonth as localCurrentYearMonth } from './date';
 
 export type TransactionDraft = Omit<Transaction, 'id' | 'updatedAt' | 'deviceId' | 'deleted'>;
 
@@ -184,7 +185,7 @@ export function computeEnvelopeBalances(
   book: Book,
   currentYearMonth?: string
 ): Record<string, EnvelopeBalance> {
-  const activeMonth = currentYearMonth ?? new Date().toISOString().slice(0, 7);
+  const activeMonth = currentYearMonth ?? localCurrentYearMonth();
   const result: Record<string, EnvelopeBalance> = {};
   const debtPaid: Record<string, number> = {};
 

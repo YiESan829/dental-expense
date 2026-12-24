@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { RecurrenceFrequency } from '../domain/types';
 import { decodePairingCode, encodePairingCode } from '../sync/crypto';
+import { todayIso } from '../domain/date';
 import { formatCents, parseCents } from '../domain/money';
 import { useBudgetStore } from '../store/useBudgetStore';
 
@@ -109,7 +110,7 @@ export function SyncMoreView() {
     setNotice(null);
     try {
       const json = await exportSyncSnapshot();
-      const filename = `budget-sync-${new Date().toISOString().slice(0, 10)}.sync.json`;
+      const filename = `budget-sync-${todayIso()}.sync.json`;
       const file = new File([json], filename, { type: 'application/json' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -155,7 +156,7 @@ export function SyncMoreView() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dental-household-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `dental-household-backup-${todayIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setNotice('Plain JSON backup downloaded.');
@@ -471,7 +472,7 @@ function ScheduledModal({
   const [kind, setKind] = useState<'expense' | 'income' | 'fill'>('expense');
   const [amountStr, setAmountStr] = useState('');
   const [frequency, setFrequency] = useState<RecurrenceFrequency>('monthly');
-  const [nextDueDate, setNextDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [nextDueDate, setNextDueDate] = useState(() => todayIso());
   const [envelopeId, setEnvelopeId] = useState(envelopes[0]?.id ?? 'unallocated');
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? '');
   const [error, setError] = useState<string | null>(null);

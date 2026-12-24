@@ -15,11 +15,11 @@ describe('IndexedDB storage', () => {
     expect(devId1).toBeTruthy();
     expect(devId1).toBe(devId2);
 
-    const vault = createFreshVault(devId1, 12345);
+    const vault = createFreshVault(devId1);
     await saveVault(vault);
     const loaded = await loadVault();
     expect(loaded).not.toBeNull();
-    expect(loaded?.settings.updatedAt).toBe(12345);
+    expect(loaded?.settings.currency).toBe('USD');
     expect(Object.keys(loaded?.envelopes ?? {})).toHaveLength(Object.keys(vault.envelopes).length);
 
     await saveSyncCredentials({ roomId: 'ROOM1234', passphrase: 'secret-phrase' });

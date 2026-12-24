@@ -10,6 +10,7 @@ import type {
   TransactionSplit,
   VaultState,
 } from '../domain/types';
+import { todayIso } from '../domain/date';
 import { validateTransaction, type TransactionDraft } from '../domain/ledger';
 import { materialiseDueScheduled } from '../domain/scheduled';
 import { createFreshVault } from '../domain/seed';
@@ -29,14 +30,6 @@ import {
   saveSyncCredentials,
   saveVault,
 } from '../storage/db';
-
-function todayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
 
 function makeId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -204,6 +197,31 @@ export function BudgetProvider({ children }: { children: React.ReactNode }) {
       p2pRef.current?.disconnect();
     };
   }, [nextTimestamp]);
+
+  // Recover live P2P sync after offline->online transitions or mobile PWA backgrounding
+  useEffect(() => {
+    if (!syncCredentials) return;
+
+    const handleOnlineOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      void p2pRef.current?.connect(syncCredentials);
+    };
+
+    const handleOffline = () => {
+      p2pRef.current?.disconnect();
+      setSyncStatus('offline');
+    };
+
+    window.addEventListener('online', handleOnlineOrVisible);
+    window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleOnlineOrVisible);
+    return () => {
+      window.removeEventListener('online', handleOnlineOrVisible);
+      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleOnlineOrVisible);
+    };
+  }, [syncCredentials]);
 
   const saveEnvelope = useCallback(
     async (input: EnvelopeInput): Promise<Envelope> => {

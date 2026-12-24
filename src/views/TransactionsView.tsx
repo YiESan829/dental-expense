@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Search, CheckCircle2, Circle } from 'lucide-react';
 import type { Transaction } from '../domain/types';
 import { formatCents } from '../domain/money';
@@ -13,6 +13,11 @@ export function TransactionsView({ onEditTransaction }: TransactionsViewProps) {
   const [query, setQuery] = useState('');
   const [envelopeFilter, setEnvelopeFilter] = useState('all');
   const [accountFilter, setAccountFilter] = useState('all');
+
+  useEffect(() => {
+    setEnvelopeFilter('all');
+    setAccountFilter('all');
+  }, [activeBook]);
 
   const currency = vault?.settings.currency ?? 'USD';
 

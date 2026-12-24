@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { computeEnvelopeBalances } from '../domain/ledger';
 import { buildTransactionsCsv } from '../domain/csv';
+import { currentYearMonth, todayIso } from '../domain/date';
 import { formatCents } from '../domain/money';
 import { useBudgetStore } from '../store/useBudgetStore';
 
@@ -30,7 +31,7 @@ function lastNMonths(count: number): string[] {
 export function ReportsView() {
   const { vault, activeBook } = useBudgetStore();
   const [scope, setScope] = useState<'current' | 'combined'>('current');
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => currentYearMonth());
 
   const currency = vault?.settings.currency ?? 'USD';
 
@@ -126,7 +127,7 @@ export function ReportsView() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${activeBook}-expenses-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${activeBook}-expenses-${todayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

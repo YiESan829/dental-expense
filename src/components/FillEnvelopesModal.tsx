@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { computeEnvelopeBalances, computeUnallocatedCents } from '../domain/ledger';
+import { todayIso } from '../domain/date';
 import { centsToInput, formatCents, parseCents } from '../domain/money';
 import { useBudgetStore } from '../store/useBudgetStore';
 
@@ -71,7 +72,7 @@ export function FillEnvelopesModal({ onClose }: FillEnvelopesModalProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const res = await fillEnvelopes({
       book: activeBook,
       date: today,

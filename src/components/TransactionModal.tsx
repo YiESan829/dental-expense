@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, Split } from 'lucide-react';
 import type { Transaction, TransactionKind } from '../domain/types';
+import { todayIso } from '../domain/date';
 import { centsToInput, formatCents, parseCents } from '../domain/money';
 import { useBudgetStore } from '../store/useBudgetStore';
 
@@ -31,7 +32,7 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
   const [kind, setKind] = useState<TransactionKind>(initial?.kind ?? 'expense');
   const [amountStr, setAmountStr] = useState(initial ? centsToInput(initial.amountCents) : '');
   const [payee, setPayee] = useState(initial?.payee ?? '');
-  const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(initial?.date ?? todayIso());
   const [accountId, setAccountId] = useState(initial?.accountId ?? accounts[0]?.id ?? '');
   const [toAccountId, setToAccountId] = useState(
     initial?.toAccountId ?? accounts[1]?.id ?? accounts[0]?.id ?? ''
@@ -93,7 +94,7 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
     }
 
     let splits: Array<{ envelopeId: string | 'unallocated'; amountCents: number }> = [];
-    if (kind === 'expense' || kind === 'income' || kind === 'debt_payment') {
+    if (kind === 'expense' || kind === 'income' || kind === 'debt_payment' || kind === 'fill') {
       if (isSplit && kind !== 'debt_payment') {
         splits = splitLines.map((l) => ({
           envelopeId: l.envelopeId as string | 'unallocated',
@@ -112,14 +113,22 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
       book,
       kind,
       date,
-      payee: payee.trim() || (kind === 'envelope_transfer' ? 'Envelope Transfer' : kind === 'account_transfer' ? 'Account Transfer' : 'Transaction'),
+      payee:
+        payee.trim() ||
+        (kind === 'envelope_transfer'
+          ? 'Envelope Transfer'
+          : kind === 'account_transfer'
+            ? 'Account Transfer'
+            : kind === 'fill'
+              ? 'Envelope Fill'
+              : 'Transaction'),
       amountCents: parsedAmount,
-      accountId: kind === 'envelope_transfer' ? undefined : accountId,
+      accountId: kind === 'envelope_transfer' || kind === 'fill' ? undefined : accountId,
       toAccountId:
         kind === 'account_transfer'
           ? toAccountId
           : kind === 'debt_payment'
-            ? debtEnv?.linkedAccountId || (toAccountId !== accountId ? toAccountId : undefined)
+            ? debtEnv?.linkedAccountId || undefined
             : undefined,
       fromEnvelopeId: kind === 'envelope_transfer' ? fromEnvelopeId : undefined,
       toEnvelopeId: kind === 'envelope_transfer' ? toEnvelopeId : undefined,
@@ -135,13 +144,16 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
     onClose();
   };
 
-  const kindOptions: Array<{ id: TransactionKind; label: string }> = [
-    { id: 'expense', label: 'Expense' },
-    { id: 'income', label: 'Income' },
-    { id: 'envelope_transfer', label: 'Env Transfer' },
-    { id: 'account_transfer', label: 'Acct Transfer' },
-    ...(debtEnvelopes.length > 0 ? [{ id: 'debt_payment' as const, label: 'Debt Pay' }] : []),
-  ];
+  const kindOptions: Array<{ id: TransactionKind; label: string }> =
+    initial?.kind === 'fill'
+      ? [{ id: 'fill', label: 'Envelope Fill' }]
+      : [
+          { id: 'expense', label: 'Expense' },
+          { id: 'income', label: 'Income' },
+          { id: 'envelope_transfer', label: 'Env Transfer' },
+          { id: 'account_transfer', label: 'Acct Transfer' },
+          ...(debtEnvelopes.length > 0 ? [{ id: 'debt_payment' as const, label: 'Debt Pay' }] : []),
+        ];
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-2">
@@ -216,7 +228,7 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
           </div>
 
           {/* Accounts */}
-          {kind !== 'envelope_transfer' && (
+          {kind !== 'envelope_transfer' && kind !== 'fill' && (
             <div className="grid grid-cols-1 gap-2">
               <div>
                 <label htmlFor="tx-account" className="block text-xs font-semibold text-slate-600 mb-1">
@@ -258,7 +270,7 @@ export function TransactionModal({ initial, onClose }: TransactionModalProps) {
           )}
 
           {/* Envelopes / Splits */}
-          {(kind === 'expense' || kind === 'income' || kind === 'debt_payment') && (
+          {(kind === 'expense' || kind === 'income' || kind === 'debt_payment' || kind === 'fill') && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label htmlFor="tx-envelope" className="block text-xs font-semibold text-slate-600">

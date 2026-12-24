@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Scale, Pencil, Trash2, CheckCircle2, Circle } from 'lucide-react';
 import type { Account, AccountType } from '../domain/types';
 import { computeAccountBalances } from '../domain/ledger';
+import { todayIso } from '../domain/date';
 import { centsToInput, formatCents, parseSignedCents } from '../domain/money';
 import { useBudgetStore } from '../store/useBudgetStore';
 
@@ -134,7 +135,7 @@ export function AccountsView() {
           )}
           onToggleCleared={toggleTransactionCleared}
           onPostAdjustment={async (diffCents) => {
-            const today = new Date().toISOString().slice(0, 10);
+            const today = todayIso();
             await saveTransaction({
               book: activeBook,
               kind: diffCents > 0 ? 'income' : 'expense',
@@ -242,7 +243,7 @@ function AccountFormModal({
             </label>
             <input
               id="acc-opening"
-              inputMode="decimal"
+              inputMode="text"
               value={openingStr}
               onChange={(e) => setOpeningStr(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
@@ -312,7 +313,7 @@ function ReconcileModal({
             </label>
             <input
               id="rec-stmt"
-              inputMode="decimal"
+              inputMode="text"
               value={statementStr}
               onChange={(e) => setStatementStr(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
