@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Dental &amp; Household Budget</string>
+    <string name="title_activity_main">Dental &amp; Household Budget</string>
+    <string name="package_name">com.yiesan.dentalexpense</string>
+    <string name="custom_url_scheme">com.yiesan.dentalexpense</string>
+</resources>
