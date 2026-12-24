@@ -15,9 +15,16 @@ import {
 } from 'lucide-react';
 import type { RecurrenceFrequency } from '../domain/types';
 import { decodePairingCode, encodePairingCode } from '../sync/crypto';
+import { Capacitor } from '@capacitor/core';
 import { todayIso } from '../domain/date';
 import { formatCents, parseCents } from '../domain/money';
 import { exportOrShareTextFile } from '../utils/fileExport';
+import {
+  APP_VERSION,
+  applyAppUpdate,
+  checkForAppUpdate,
+  type UpdateCheckResult,
+} from '../utils/updater';
 import { useBudgetStore } from '../store/useBudgetStore';
 
 export function SyncMoreView() {
@@ -51,6 +58,8 @@ export function SyncMoreView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [schedModalOpen, setSchedModalOpen] = useState(false);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
 
   const syncFileInputRef = useRef<HTMLInputElement>(null);
   const backupFileInputRef = useRef<HTMLInputElement>(null);
@@ -478,6 +487,67 @@ export function SyncMoreView() {
         <p className="text-[11px] text-slate-400">
           Note: Restoring a plain JSON backup resets this device as a fresh vault and unpairs from any previous room so older data is not overwritten on sync.
         </p>
+      </section>
+
+      {/* In-App Updater */}
+      <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-slate-900 text-sm">App Updates</h2>
+            <p className="text-xs text-slate-500">
+              Installed: <span className="font-semibold">v{APP_VERSION}</span> ·{' '}
+              {Capacitor.isNativePlatform() ? 'Android APK' : 'Web PWA'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={updateChecking}
+            onClick={async () => {
+              setUpdateChecking(true);
+              const res = await checkForAppUpdate();
+              setUpdateResult(res);
+              setUpdateChecking(false);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 font-semibold text-xs px-3 py-2"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
+            <span>{updateChecking ? 'Checking...' : 'Check for Updates'}</span>
+          </button>
+        </div>
+
+        {updateResult && updateResult.status === 'up-to-date' && (
+          <p className="text-xs text-emerald-700 font-medium">
+            You are up to date (v{updateResult.latestVersion}).
+          </p>
+        )}
+        {updateResult && updateResult.status === 'offline' && (
+          <p className="text-xs text-slate-500">Device is offline — connect to check for updates.</p>
+        )}
+        {updateResult && updateResult.status === 'error' && (
+          <p className="text-xs text-amber-700">{updateResult.error}</p>
+        )}
+        {updateResult && updateResult.status === 'update-available' && (
+          <div className="rounded-xl bg-teal-50 border border-teal-200 p-3 space-y-2">
+            <div className="text-xs font-semibold text-teal-900">
+              New version v{updateResult.latestVersion} is ready!
+            </div>
+            {updateResult.releaseNotes && (
+              <p className="text-xs text-teal-800 whitespace-pre-line line-clamp-4">
+                {updateResult.releaseNotes}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void applyAppUpdate(updateResult)}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs py-2.5"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>
+                {Capacitor.isNativePlatform() ? 'Download & Install Update APK' : 'Reload to Update'}
+              </span>
+            </button>
+          </div>
+        )}
       </section>
 
       {schedModalOpen && vault && (

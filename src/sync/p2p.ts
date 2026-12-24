@@ -61,10 +61,18 @@ export class P2PSyncClient {
       const topic = await deriveRoomTopic(creds.roomId, creds.passphrase);
       if (myGen !== this.connectGen) return;
 
-      const { joinRoom } = await import('trystero/torrent');
+      // Prefer decentralized Nostr relays (faster & more reliable on mobile networks) with WebTorrent fallback
+      let joinRoomFn: (config: { appId: string }, roomId: string) => unknown;
+      try {
+        const mod = await import('trystero/nostr');
+        joinRoomFn = mod.joinRoom as unknown as (config: { appId: string }, roomId: string) => unknown;
+      } catch {
+        const mod = await import('trystero/torrent');
+        joinRoomFn = mod.joinRoom as unknown as (config: { appId: string }, roomId: string) => unknown;
+      }
       if (myGen !== this.connectGen) return;
 
-      const room = joinRoom({ appId: 'dental-expense-pwa-v1' }, topic) as unknown as TrysteroRoom;
+      const room = joinRoomFn({ appId: 'dental-expense-pwa-v1' }, topic) as unknown as TrysteroRoom;
       if (myGen !== this.connectGen) {
         try {
           void room.leave();
